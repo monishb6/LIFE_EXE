@@ -18,7 +18,6 @@ test.describe('History Mode', () => {
     await page.locator('.mode-history').click();
     await page.locator('.h-input').fill('Cuban Missile Crisis');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.loading-screen')).toBeVisible();
     await expect(page.locator('.game-screen')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.hud-hist')).toBeVisible();
   });

@@ -11,7 +11,7 @@ module.exports = defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'cd frontend && npm start',
+    command: 'cd frontend && ./node_modules/.bin/react-scripts start',
     url: 'http://localhost:3000',
     reuseExistingServer: true,
     timeout: 60000,

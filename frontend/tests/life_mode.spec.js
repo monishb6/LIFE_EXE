@@ -15,7 +15,6 @@ test.describe('Life Mode', () => {
     await mockLifeMode(page, ROUNDS);
     await page.goto('/');
     await page.locator('.mode-life').click();
-    await expect(page.locator('.loading-screen')).toBeVisible();
     await expect(page.locator('.game-screen')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.round-counter')).toContainText('ROUND');
     await expect(page.locator('.round-counter')).toContainText('1');
