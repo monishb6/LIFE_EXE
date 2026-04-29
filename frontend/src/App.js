@@ -639,7 +639,7 @@ export default function App() {
       try {
         const endpoint = mode === 'history' ? '/api/history/debrief' : '/api/debrief';
         const body = mode === 'history'
-          ? { event_name: wikiData.title, wiki_summary: wikiData.summary, choices_summary: newChoices, timing_data: newTiming }
+          ? { event_name: wikiData?.title ?? eventName, wiki_summary: wikiData?.summary ?? '', choices_summary: newChoices, timing_data: newTiming }
           : { choices_summary: newChoices, timing_data: newTiming, story_so_far: newHistory };
         const res = await fetch(`${API}${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const data = await res.json();
@@ -649,16 +649,16 @@ export default function App() {
       return;
     }
 
-    continueRound(choice, newHistory, newChoices);
+    continueRound(choice, newHistory, newChoices, timeTaken, hoverSwitches, answerChanges);
   };
 
-  const continueRound = async (choice, history, choices) => {
+  const continueRound = async (choice, history, choices, timeTaken = 0, hoverSwitches = 0, answerChanges = 0) => {
     load('Writing your next chapter…');
     try {
       const endpoint = mode === 'history' ? '/api/history/choice' : '/api/choice';
       const body = mode === 'history'
-        ? { choice: choice.text, choice_label: choice.label, round_number: currentRound, story_so_far: history, wiki_context: wikiData?.summary || '', time_taken_ms: 0, hover_switches: 0, answer_changes: 0 }
-        : { choice: choice.text, choice_label: choice.label, round_number: currentRound, story_so_far: history, time_taken_ms: 0, hover_switches: 0, answer_changes: 0 };
+        ? { choice: choice.text, choice_label: choice.label, round_number: currentRound, story_so_far: history, wiki_context: wikiData?.summary || '', time_taken_ms: timeTaken, hover_switches: hoverSwitches, answer_changes: answerChanges }
+        : { choice: choice.text, choice_label: choice.label, round_number: currentRound, story_so_far: history, time_taken_ms: timeTaken, hover_switches: hoverSwitches, answer_changes: answerChanges };
       const res = await fetch(`${API}${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json();
       setGameData(parseStory(data.content));
