@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import anthropic
+from groq import Groq
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -18,8 +18,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-MODEL = "claude-sonnet-4-6"
+_groq_key = os.getenv("GROQ_API_KEY")
+client = Groq(api_key=_groq_key) if _groq_key else None
+MODEL = "llama-3.3-70b-versatile"
 
 # ── PROMPTS ───────────────────────────────────────────────────────────────────
 
@@ -84,18 +85,17 @@ Return ONLY a valid JSON object — no markdown, no code fences, no explanation.
 # ── HELPERS ───────────────────────────────────────────────────────────────────
 
 def claude(system: str, messages: list, max_tokens: int = 1200) -> str:
+    if client is None:
+        raise HTTPException(status_code=503, detail="GROQ_API_KEY not set — copy backend/.env.example to backend/.env and add your key")
     try:
-        resp = client.messages.create(
+        resp = client.chat.completions.create(
             model=MODEL,
             max_tokens=max_tokens,
-            system=system,
-            messages=messages,
+            messages=[{"role": "system", "content": system}] + messages,
         )
-        return resp.content[0].text
-    except anthropic.APIError as e:
-        raise HTTPException(status_code=502, detail=f"Claude API error: {e}")
-    except (IndexError, AttributeError):
-        raise HTTPException(status_code=502, detail="Claude returned an empty response")
+        return resp.choices[0].message.content
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"LLM API error: {e}")
 
 def fetch_wikipedia(event: str) -> dict:
     title = event.replace(" ", "_")

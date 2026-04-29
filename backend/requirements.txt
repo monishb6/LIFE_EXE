@@ -1,5 +1,5 @@
 fastapi
 uvicorn[standard]
-anthropic
+groq
 python-dotenv
 requests
