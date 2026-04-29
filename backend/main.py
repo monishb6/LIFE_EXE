@@ -84,13 +84,18 @@ Return ONLY a valid JSON object — no markdown, no code fences, no explanation.
 # ── HELPERS ───────────────────────────────────────────────────────────────────
 
 def claude(system: str, messages: list, max_tokens: int = 1200) -> str:
-    resp = client.messages.create(
-        model=MODEL,
-        max_tokens=max_tokens,
-        system=system,
-        messages=messages,
-    )
-    return resp.content[0].text
+    try:
+        resp = client.messages.create(
+            model=MODEL,
+            max_tokens=max_tokens,
+            system=system,
+            messages=messages,
+        )
+        return resp.content[0].text
+    except anthropic.APIError as e:
+        raise HTTPException(status_code=502, detail=f"Claude API error: {e}")
+    except (IndexError, AttributeError):
+        raise HTTPException(status_code=502, detail="Claude returned an empty response")
 
 def fetch_wikipedia(event: str) -> dict:
     title = event.replace(" ", "_")
@@ -168,6 +173,8 @@ async def start():
 @app.post("/api/choice")
 async def choice(req: ChoiceRequest):
     messages = [{"role": m.role, "content": m.content} for m in req.story_so_far]
+    while messages and messages[-1]["role"] == "user":
+        messages.pop()
     messages.append({
         "role": "user",
         "content": (
@@ -224,9 +231,14 @@ async def debrief(req: DebriefRequest):
         max_tokens=1800,
     )
     raw = raw.strip()
-    if raw.startswith("```"):
-        raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
-    return json.loads(raw)
+    start = raw.find('{')
+    end = raw.rfind('}')
+    if start != -1 and end != -1 and end > start:
+        raw = raw[start:end + 1]
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=502, detail=f"Claude returned invalid JSON: {e.msg}")
 
 
 @app.post("/api/history/start")
@@ -256,6 +268,8 @@ async def history_start(req: HistoryStartRequest):
 @app.post("/api/history/choice")
 async def history_choice(req: HistoryChoiceRequest):
     messages = [{"role": m.role, "content": m.content} for m in req.story_so_far]
+    while messages and messages[-1]["role"] == "user":
+        messages.pop()
     messages.append({
         "role": "user",
         "content": (
@@ -289,6 +303,11 @@ async def history_debrief(req: HistoryDebriefRequest):
         max_tokens=2000,
     )
     raw = raw.strip()
-    if raw.startswith("```"):
-        raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
-    return json.loads(raw)
+    start = raw.find('{')
+    end = raw.rfind('}')
+    if start != -1 and end != -1 and end > start:
+        raw = raw[start:end + 1]
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=502, detail=f"Claude returned invalid JSON: {e.msg}")
