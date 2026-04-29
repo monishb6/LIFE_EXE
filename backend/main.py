@@ -154,3 +154,141 @@ class HistoryDebriefRequest(BaseModel):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.post("/api/start")
+async def start():
+    content = claude(
+        GAME_SYSTEM,
+        [{"role": "user", "content": "Begin a new LIFE.EXE simulation. Generate an immersive opening scenario for round 1 of 7. Set the scene richly — who the player is, what's at stake, and the decision they face."}],
+    )
+    return {"content": content}
+
+
+@app.post("/api/choice")
+async def choice(req: ChoiceRequest):
+    messages = [{"role": m.role, "content": m.content} for m in req.story_so_far]
+    messages.append({
+        "role": "user",
+        "content": (
+            f"I chose {req.choice_label}: {req.choice}. "
+            f"Continue the story to round {req.round_number + 1} of 7. "
+            f"Build on the consequences of my choice — don't reset the narrative."
+        ),
+    })
+    content = claude(GAME_SYSTEM, messages)
+    return {"content": content}
+
+
+@app.post("/api/shadow")
+async def shadow(req: ShadowRequest):
+    choices_text = "\n".join(
+        f"Round {i + 1}: {c.get('label', '')}] {c.get('choice', '')}"
+        for i, c in enumerate(req.choices_summary)
+    )
+    content = claude(
+        SHADOW_SYSTEM,
+        [{
+            "role": "user",
+            "content": (
+                f"The player made these choices:\n{choices_text}\n\n"
+                "Write the Shadow Self narrative — who they would have become by consistently choosing the opposite."
+            ),
+        }],
+        max_tokens=600,
+    )
+    return {"content": content}
+
+
+@app.post("/api/debrief")
+async def debrief(req: DebriefRequest):
+    choices_text = "\n".join(
+        f"Round {i + 1}: {c.get('label', '')}] {c.get('choice', '')} "
+        f"(time: {c.get('time_ms', 0)}ms, hover switches: {c.get('hover_switches', 0)})"
+        for i, c in enumerate(req.choices_summary)
+    )
+    timing_text = "\n".join(
+        f"Round {i + 1}: {t.get('time_ms', 0)}ms to decide, changed answer {t.get('answer_changes', 0)} times"
+        for i, t in enumerate(req.timing_data)
+    )
+    raw = claude(
+        DEBRIEF_SYSTEM,
+        [{
+            "role": "user",
+            "content": (
+                f"Player choices:\n{choices_text}\n\n"
+                f"Behavioral timing data:\n{timing_text}\n\n"
+                "Generate the psychological debrief report as a JSON object."
+            ),
+        }],
+        max_tokens=1800,
+    )
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+    return json.loads(raw)
+
+
+@app.post("/api/history/start")
+async def history_start(req: HistoryStartRequest):
+    wiki = fetch_wikipedia(req.event)
+    wiki_context = wiki["summary"] or f"A major historical event: {req.event}"
+    content = claude(
+        HISTORY_SYSTEM,
+        [{
+            "role": "user",
+            "content": (
+                f"Historical event: {req.event}\n\n"
+                f"Wikipedia context: {wiki_context[:1500]}\n\n"
+                "Generate round 1 of 6. Place the player as a key figure at the start of this event. "
+                "Be faithful to the real history — the people, pressures, and stakes were real."
+            ),
+        }],
+    )
+    return {
+        "content": content,
+        "wiki_title": wiki["title"],
+        "wiki_summary": wiki["summary"],
+        "wiki_url": wiki["url"],
+    }
+
+
+@app.post("/api/history/choice")
+async def history_choice(req: HistoryChoiceRequest):
+    messages = [{"role": m.role, "content": m.content} for m in req.story_so_far]
+    messages.append({
+        "role": "user",
+        "content": (
+            f"I chose {req.choice_label}: {req.choice}. "
+            f"Historical context: {req.wiki_context[:800]}\n\n"
+            f"Continue to round {req.round_number + 1} of 6, staying faithful to the real history."
+        ),
+    })
+    content = claude(HISTORY_SYSTEM, messages)
+    return {"content": content}
+
+
+@app.post("/api/history/debrief")
+async def history_debrief(req: HistoryDebriefRequest):
+    choices_text = "\n".join(
+        f"Round {i + 1}: {c.get('label', '')}] {c.get('choice', '')} "
+        f"(time: {c.get('time_ms', 0)}ms)"
+        for i, c in enumerate(req.choices_summary)
+    )
+    raw = claude(
+        HISTORY_DEBRIEF_SYSTEM,
+        [{
+            "role": "user",
+            "content": (
+                f"Historical event: {req.event_name}\n\n"
+                f"What actually happened (Wikipedia): {req.wiki_summary[:2000]}\n\n"
+                f"Player choices:\n{choices_text}\n\n"
+                "Generate the historical debrief report as a JSON object."
+            ),
+        }],
+        max_tokens=2000,
+    )
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+    return json.loads(raw)
