@@ -94,7 +94,7 @@ def claude(system: str, messages: list, max_tokens: int = 1200) -> str:
 
 def fetch_wikipedia(event: str) -> dict:
     title = event.replace(" ", "_")
-    url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{http_requests.utils.quote(title)}"
+    url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{http_requests.utils.quote(title, safe='')}"
     try:
         r = http_requests.get(url, timeout=10, headers={"User-Agent": "LIFE.EXE/1.0 (hackathon project)"})
         if r.status_code == 200:
